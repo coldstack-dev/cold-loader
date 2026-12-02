@@ -1,0 +1,372 @@
+{
+  "quickstart": [
+    {
+      "file": "README.md",
+      "line": 14,
+      "argv": [
+        "python",
+        "-m",
+        "pip",
+        "install",
+        "."
+      ]
+    },
+    {
+      "file": "README.md",
+      "line": 15,
+      "argv": [
+        "cold-verify",
+        "--help"
+      ]
+    },
+    {
+      "file": "README.md",
+      "line": 159,
+      "argv": [
+        "python",
+        "-m",
+        "pip",
+        "install",
+        "--no-compile",
+        "-r",
+        "requirements-test.txt"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "role": "tests",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "timeout": 900
+    }
+  ],
+  "approvals": [
+    {
+      "scope": "tree",
+      "kind": "denylist",
+      "path": "README.md",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "history",
+      "kind": "denylist",
+      "path": "README.md",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "README.md",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "README.md",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "tree",
+      "kind": "denylist",
+      "path": "src/cold_cartridge/cli.py",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "history",
+      "kind": "denylist",
+      "path": "src/cold_cartridge/cli.py",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "src/cold_cartridge/cli.py",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "src/cold_cartridge/cli.py",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "tree",
+      "kind": "denylist",
+      "path": "src/cold_cartridge/serve.py",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "history",
+      "kind": "denylist",
+      "path": "src/cold_cartridge/serve.py",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "src/cold_cartridge/serve.py",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "src/cold_cartridge/serve.py",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "tests/test_bundle.py",
+      "fingerprint": "8e099943f7370d7e",
+      "reason": "Synthetic privacy-check test fixture (made-up private IPv4), not real data."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "tests/test_bundle.py",
+      "fingerprint": "8e099943f7370d7e",
+      "reason": "Synthetic privacy-check test fixture (made-up private IPv4), not real data."
+    },
+    {
+      "scope": "tree",
+      "kind": "tailnet-ip",
+      "path": "tests/test_bundle.py",
+      "fingerprint": "d81109de84625b63",
+      "reason": "Synthetic privacy-check test fixture (made-up CGNAT address), not real data."
+    },
+    {
+      "scope": "history",
+      "kind": "tailnet-ip",
+      "path": "tests/test_bundle.py",
+      "fingerprint": "d81109de84625b63",
+      "reason": "Synthetic privacy-check test fixture (made-up CGNAT address), not real data."
+    },
+    {
+      "scope": "tree",
+      "kind": "internal-host",
+      "path": "tests/test_bundle.py",
+      "fingerprint": "bd029e045f0fdf57",
+      "reason": "Synthetic privacy-check test fixture (made-up .internal host), not real data."
+    },
+    {
+      "scope": "history",
+      "kind": "internal-host",
+      "path": "tests/test_bundle.py",
+      "fingerprint": "bd029e045f0fdf57",
+      "reason": "Synthetic privacy-check test fixture (made-up .internal host), not real data."
+    },
+    {
+      "scope": "tree",
+      "kind": "tailnet-host",
+      "path": "tests/test_bundle.py",
+      "fingerprint": "699e229a6efe827a",
+      "reason": "Synthetic privacy-check test fixture (made-up .ts.net host), not real data."
+    },
+    {
+      "scope": "history",
+      "kind": "tailnet-host",
+      "path": "tests/test_bundle.py",
+      "fingerprint": "699e229a6efe827a",
+      "reason": "Synthetic privacy-check test fixture (made-up .ts.net host), not real data."
+    },
+    {
+      "scope": "tree",
+      "kind": "internal-host",
+      "path": "tests/test_bundle.py",
+      "fingerprint": "b929d3da76822ad0",
+      "reason": "Public Hugging Face model URL used to test that public URLs are allowed."
+    },
+    {
+      "scope": "history",
+      "kind": "internal-host",
+      "path": "tests/test_bundle.py",
+      "fingerprint": "b929d3da76822ad0",
+      "reason": "Public Hugging Face model URL used to test that public URLs are allowed."
+    },
+    {
+      "scope": "tree",
+      "kind": "home-path",
+      "path": "tests/test_bundle.py",
+      "fingerprint": "eccda90348adffaa",
+      "reason": "Synthetic privacy-check test fixture (made-up Windows home path), not real data."
+    },
+    {
+      "scope": "history",
+      "kind": "home-path",
+      "path": "tests/test_bundle.py",
+      "fingerprint": "eccda90348adffaa",
+      "reason": "Synthetic privacy-check test fixture (made-up Windows home path), not real data."
+    },
+    {
+      "scope": "tree",
+      "kind": "denylist",
+      "path": "tests/test_cli.py",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "history",
+      "kind": "denylist",
+      "path": "tests/test_cli.py",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "tests/test_cli.py",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "tests/test_cli.py",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "tree",
+      "kind": "denylist",
+      "path": "tests/test_serve.py",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "history",
+      "kind": "denylist",
+      "path": "tests/test_serve.py",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "tests/test_serve.py",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "tests/test_serve.py",
+      "fingerprint": "12ca17b49af22894",
+      "reason": "Loopback address: the documented safe default listen host and local test address, not private data."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv6",
+      "path": "tests/test_serve.py",
+      "fingerprint": "71546855d6279ef7",
+      "reason": "Python reverse-slice syntax in a test, not an IPv6 address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv6",
+      "path": "tests/test_serve.py",
+      "fingerprint": "71546855d6279ef7",
+      "reason": "Python reverse-slice syntax in a test, not an IPv6 address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "tests/test_serve.py",
+      "fingerprint": "19e36255972107d4",
+      "reason": "Wildcard address in a test proving the kit refuses a --host override after --."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "tests/test_serve.py",
+      "fingerprint": "19e36255972107d4",
+      "reason": "Wildcard address in a test proving the kit refuses a --host override after --."
+    },
+    {
+      "scope": "tree",
+      "kind": "home-path",
+      "path": "tests/test_bundle.py",
+      "fingerprint": "9a5c216cbf03125d",
+      "reason": "Synthetic privacy-check test fixture (made-up home path), not real data."
+    },
+    {
+      "scope": "history",
+      "kind": "home-path",
+      "path": "tests/test_bundle.py",
+      "fingerprint": "9a5c216cbf03125d",
+      "reason": "Synthetic privacy-check test fixture (made-up home path), not real data."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/cryptography",
+      "fingerprint": "d07fb153a32423a7",
+      "reason": "Runtime dependency; Apache-2.0 OR BSD-3-Clause, permissive; installed from PyPI, not vendored."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/cffi",
+      "fingerprint": "e1157bb618fef429",
+      "reason": "Runtime dependency of cryptography; MIT-0, permissive; installed from PyPI, not vendored."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/pycparser",
+      "fingerprint": "bcd57fbc48fa1dbd",
+      "reason": "Runtime dependency of cffi; BSD-3-Clause, permissive; installed from PyPI, not vendored."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/pytest",
+      "fingerprint": "5e2d0b9e6ffd84ee",
+      "reason": "Test-only tool; MIT, permissive; not shipped with the kit."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/pluggy",
+      "fingerprint": "46d5012ed5a7eb2b",
+      "reason": "Test-only dependency of pytest; MIT, permissive; not shipped with the kit."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/iniconfig",
+      "fingerprint": "5d4140322e8f5f1c",
+      "reason": "Test-only dependency of pytest; MIT, permissive; not shipped with the kit."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/Pygments",
+      "fingerprint": "5f15ba02fbce52e2",
+      "reason": "Test-only dependency of pytest; BSD-2-Clause, permissive; not shipped with the kit."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/packaging",
+      "fingerprint": "347ab0aa2f8ed649",
+      "reason": "Test-only dependency of pytest; Apache-2.0 OR BSD-2-Clause, permissive; not shipped with the kit."
+    }
+  ]
+}
