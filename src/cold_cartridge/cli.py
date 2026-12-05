@@ -11,7 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import bundle, serve
+from . import bundle, scan as gguf_scan, serve
 
 
 @contextlib.contextmanager
@@ -254,6 +254,33 @@ def _is_loopback(host):
         return host == "localhost"
 
 
+def _scan_parser():
+    p = argparse.ArgumentParser(
+        prog="cold-cartridge scan",
+        description="Statically scan any third-party .gguf model or LoRA adapter for trojan chat templates, trailing payloads, and metadata anomalies.",
+    )
+    p.add_argument("files", nargs="+", type=Path, help="GGUF file(s) to scan")
+    p.add_argument("--json", dest="as_json", action="store_true", help="emit machine-readable JSON report")
+    p.add_argument("--no-sha256", action="store_true", help="skip full-file SHA-256 hashing for instant header/tail scan")
+    p.add_argument("--strict", action="store_true", help="exit non-zero on MEDIUM warnings as well as HIGH/CRITICAL findings")
+    return p
+
+
+def _scan(a):
+    reports = [gguf_scan.scan_gguf(p, compute_sha256=not a.no_sha256) for p in a.files]
+    if a.as_json:
+        payload = reports[0] if len(reports) == 1 else {"files": reports}
+        print(json.dumps(payload, indent=2))
+    else:
+        for i, rep in enumerate(reports):
+            if i:
+                print()
+            print(gguf_scan.format_report(rep))
+    if any(r["flagged"] or (a.strict and r["findings"]) for r in reports):
+        return 2
+    return 0
+
+
 def _interrupt(*_):
     raise KeyboardInterrupt
 
@@ -263,3 +290,25 @@ pack = _main(_pack_parser, _pack)
 verify = _main(_verify_parser, _verify)
 run = _main(_run_parser, _run)
 serve_main = _main(_serve_parser, _serve)
+scan_main = _main(_scan_parser, _scan)
+
+
+def main(argv=None):
+    """Unified `cold-cartridge <command>` entry point (`scan`, `keygen`, `pack`, `verify`, `run`, `serve`)."""
+    args = list(sys.argv[1:] if argv is None else argv)
+    commands = {
+        "scan": scan_main,
+        "keygen": keygen,
+        "pack": pack,
+        "verify": verify,
+        "run": run,
+        "serve": serve_main,
+    }
+    if not args or args[0] in ("-h", "--help"):
+        print("usage: cold-cartridge {scan,keygen,pack,verify,run,serve} [args...]")
+        return 0
+    cmd, rest = args[0], args[1:]
+    if cmd not in commands:
+        print(f"FAIL: unknown command {cmd!r}; expected one of {', '.join(commands)}", file=sys.stderr)
+        return 1
+    return commands[cmd](rest)
