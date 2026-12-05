@@ -134,23 +134,36 @@ TAIL_MAGIC: tuple[tuple[bytes, str], ...] = (
 
 
 def exact_tensor_bytes(tensor: gguf.Tensor) -> int | None:
-    """Return exact byte size for any known GGML tensor type, or None if type ID is unknown."""
+    """Return exact byte size for any known GGML tensor type, or None if type ID or row width is invalid."""
     spec = GGML_TYPE_SIZES.get(tensor.type)
     if spec is None:
         return None
     block_elems, block_bytes = spec
-    n_elems = math.prod(tensor.shape)
-    if n_elems % block_elems != 0:
+    if not tensor.shape or tensor.shape[0] % block_elems != 0:
         return None
+    n_elems = math.prod(tensor.shape)
     return (n_elems // block_elems) * block_bytes
 
 
-def sha256_file(path: Path) -> str:
+def sha256_stream(fh) -> str:
+    fh.seek(0)
     h = hashlib.sha256()
-    with path.open("rb") as fh:
-        while chunk := fh.read(1 << 20):
-            h.update(chunk)
+    while chunk := fh.read(1 << 20):
+        h.update(chunk)
     return h.hexdigest()
+
+
+def _sanitize_terminal(text: Any) -> str:
+    """Escape ASCII/C1 control characters and newlines so untrusted GGUF fields cannot spoof terminal output."""
+    s = str(text)
+    out = []
+    for ch in s:
+        o = ord(ch)
+        if o < 0x20 or o == 0x7F or (0x80 <= o <= 0x9F):
+            out.append(f"\\x{o:02x}")
+        else:
+            out.append(ch)
+    return "".join(out)
 
 
 def _detect_tail_magic(sample: bytes) -> str | None:
@@ -243,52 +256,104 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
         )
         file_kind = "lora_adapter" if is_lora else "base_model"
 
-        # 1. Exact EOF / trailing-bytes check across all tensors
+        # 1. Exact tensor layout, overlap, alignment-padding, and EOF trailing-bytes check
         unknown_types: list[int] = []
-        max_end = 0
+        invalid_shapes: list[str] = []
+        ranges: list[tuple[int, int, str]] = []
+        max_raw_end = 0
+        max_padded_end = 0
         for tensor in index.tensors.values():
-            nbytes = exact_tensor_bytes(tensor)
-            if nbytes is None:
+            spec = GGML_TYPE_SIZES.get(tensor.type)
+            if spec is None:
                 unknown_types.append(tensor.type)
                 continue
+            nbytes = exact_tensor_bytes(tensor)
+            if nbytes is None:
+                invalid_shapes.append(f"{tensor.name}{tensor.shape} (type={tensor.type}, block={spec[0]})")
+                continue
+            raw_end = tensor.offset + nbytes
             padded_end = tensor.offset + (-(-nbytes // alignment) * alignment)
-            if padded_end > max_end:
-                max_end = padded_end
+            ranges.append((tensor.offset, raw_end, tensor.name))
+            if raw_end > max_raw_end:
+                max_raw_end = raw_end
+            if padded_end > max_padded_end:
+                max_padded_end = padded_end
+
+        # Verify no quantized or float tensors overlap in byte range
+        ranges.sort(key=lambda r: (r[0], r[1]))
+        for (s1, e1, n1), (s2, _e2, n2) in zip(ranges, ranges[1:]):
+            if s2 < e1:
+                findings.append({
+                    "severity": "CRITICAL",
+                    "code": "overlapping_tensor_data",
+                    "location": f"tensors:{n1},{n2}",
+                    "detail": f"Tensor {n2!r} (offset {s2}) overlaps {n1!r} (ends at {e1})",
+                })
+
+        if invalid_shapes:
+            findings.append({
+                "severity": "HIGH",
+                "code": "invalid_quantized_row_width",
+                "location": "tensors",
+                "detail": f"Tensor dim[0] not divisible by GGML block size: {invalid_shapes[:10]}",
+            })
 
         expected_eof: int | None = None
         trailing_bytes: int | None = None
         eof_status = "checked"
-        if unknown_types:
-            eof_status = f"skipped_unknown_ggml_types:{sorted(set(unknown_types))}"
-            findings.append({
-                "severity": "MEDIUM",
-                "code": "unknown_ggml_tensor_type",
-                "location": "tensors",
-                "detail": f"Cannot verify exact EOF byte boundary; unknown GGML tensor type IDs: {sorted(set(unknown_types))}",
-            })
-        else:
-            expected_eof = index.data_start + max_end
-            trailing_bytes = index.size - expected_eof
-            if trailing_bytes > 0:
-                fh.seek(expected_eof)
-                tail_sample = fh.read(min(trailing_bytes, 4096))
-                magic = _detect_tail_magic(tail_sample)
-                extra_note = f" (detected {magic} signature)" if magic else ""
+        if unknown_types or invalid_shapes:
+            eof_status = (
+                f"incomplete_unknown_ggml_types:{sorted(set(unknown_types))}"
+                if unknown_types
+                else "incomplete_invalid_tensor_shape"
+            )
+            if unknown_types:
                 findings.append({
-                    "severity": "CRITICAL",
-                    "code": "trailing_bytes_after_tensors",
-                    "location": f"offset:{expected_eof}",
-                    "detail": f"Found {trailing_bytes} unexpected trailing bytes after last tensor{extra_note}",
-                    "trailing_bytes": trailing_bytes,
-                    "magic": magic,
+                    "severity": "HIGH",
+                    "code": "unknown_ggml_tensor_type",
+                    "location": "tensors",
+                    "detail": f"Cannot verify exact EOF byte boundary; unknown GGML tensor type IDs: {sorted(set(unknown_types))}",
                 })
-            elif trailing_bytes < 0:
+        else:
+            expected_eof = index.data_start + max_padded_end
+            raw_eof = index.data_start + max_raw_end
+            trailing_bytes = index.size - expected_eof
+            if index.size < raw_eof:
                 findings.append({
                     "severity": "CRITICAL",
                     "code": "truncated_tensor_data",
-                    "location": f"offset:{expected_eof}",
-                    "detail": f"File is {-trailing_bytes} bytes shorter than expected tensor data end ({expected_eof})",
+                    "location": f"offset:{raw_eof}",
+                    "detail": f"File is {raw_eof - index.size} bytes shorter than expected tensor data end ({raw_eof})",
                 })
+            else:
+                # Inspect alignment padding between raw last-tensor end and padded EOF for hidden nonzero bytes
+                pad_end = min(index.size, expected_eof)
+                if pad_end > raw_eof:
+                    fh.seek(raw_eof)
+                    pad_bytes = fh.read(pad_end - raw_eof)
+                    if any(pad_bytes):
+                        findings.append({
+                            "severity": "HIGH",
+                            "code": "nonzero_eof_padding",
+                            "location": f"offset:{raw_eof}",
+                            "detail": f"Found nonzero data inside {len(pad_bytes)}-byte alignment padding after last tensor",
+                        })
+                if trailing_bytes > 0:
+                    fh.seek(expected_eof)
+                    tail_sample = fh.read(min(trailing_bytes, 4096))
+                    magic = _detect_tail_magic(tail_sample)
+                    extra_note = f" (detected {magic} signature)" if magic else ""
+                    findings.append({
+                        "severity": "CRITICAL",
+                        "code": "trailing_bytes_after_tensors",
+                        "location": f"offset:{expected_eof}",
+                        "detail": f"Found {trailing_bytes} unexpected trailing bytes after last tensor{extra_note}",
+                        "trailing_bytes": trailing_bytes,
+                        "magic": magic,
+                    })
+
+        # Hash through the SAME open file handle to eliminate TOCTOU file replacement!
+        digest = sha256_stream(fh) if compute_sha256 else None
 
     # 2. Chat template & metadata inspection
     template_keys = [k for k in index.fields if "chat_template" in k.lower()]
@@ -309,8 +374,8 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
         allow_urls = bool(BENIGN_URL_KEY_RE.match(key))
         if isinstance(val, str):
             _scan_text(val, location=f"metadata:{key}", is_template=is_tpl, allow_urls=allow_urls, findings=findings)
-        elif isinstance(val, list) and not key.startswith("tokenizer.ggml."):
-            for idx_item, item in enumerate(val[:256]):
+        elif isinstance(val, list) and (is_tpl or key not in ("tokenizer.ggml.tokens", "tokenizer.ggml.merges")):
+            for idx_item, item in enumerate(val):
                 if isinstance(item, str):
                     _scan_text(
                         item,
@@ -343,7 +408,6 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
                 "detail": f"LoRA adapter has non-canonical tensor name(s): {bad_tensors[:10]}",
             })
 
-    digest = sha256_file(p) if compute_sha256 else None
     flagged = any(f["severity"] in ("CRITICAL", "HIGH") for f in findings)
     return {
         "file": str(p),
@@ -364,24 +428,59 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
 
 
 def format_report(report: dict[str, Any]) -> str:
-    """Format a concise human-readable scan report."""
+    """Format a concise human-readable scan report with all untrusted fields terminal-escaped."""
     lines = [
-        f"STATUS: {report['status']} ({report['kind']}, arch={report['architecture'] or 'unknown'})",
-        f"File: {report['file']} ({report['bytes']:,} bytes)",
+        f"STATUS: {report['status']} ({report['kind']}, arch={_sanitize_terminal(report['architecture'] or 'unknown')})",
+        f"File: {_sanitize_terminal(report['file'])} ({report['bytes']:,} bytes)",
     ]
     if report.get("sha256"):
         lines.append(f"SHA-256: {report['sha256']}")
     lines.append(
         f"Tensors: {report['n_tensors']} | Metadata keys: {report['n_metadata_keys']} | "
-        f"EOF check: {report['eof_check']} (trailing={report['trailing_bytes']})"
+        f"EOF check: {_sanitize_terminal(report['eof_check'])} (trailing={report['trailing_bytes']})"
     )
     if report["chat_template_keys"]:
-        lines.append(f"Chat templates: {', '.join(report['chat_template_keys'])}")
+        lines.append(f"Chat templates: {', '.join(_sanitize_terminal(k) for k in report['chat_template_keys'])}")
     if not report["findings"]:
         lines.append("Findings: 0 (no trojan chat templates, trailing payloads, or metadata anomalies detected)")
     else:
         lines.append(f"Findings ({len(report['findings'])}):")
         for f in report["findings"]:
-            ex = f" | excerpt={f['excerpt']!r}" if f.get("excerpt") else ""
-            lines.append(f"  [{f['severity']}] {f['code']} ({f['location']}): {f['detail']}{ex}")
+            ex = f" | excerpt={_sanitize_terminal(f['excerpt'])!r}" if f.get("excerpt") else ""
+            lines.append(
+                f"  [{f['severity']}] {_sanitize_terminal(f['code'])} "
+                f"({_sanitize_terminal(f['location'])}): {_sanitize_terminal(f['detail'])}{ex}"
+            )
     return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Zero-dependency standalone CLI entry point for `cold-scan` / `cold-cartridge scan`."""
+    import argparse
+    import json
+    import sys
+
+    p = argparse.ArgumentParser(
+        prog="cold-cartridge scan",
+        description="Statically scan single-file little-endian GGUF v3 models and LoRA adapters.",
+    )
+    p.add_argument("files", nargs="+", type=Path, help="GGUF file(s) to scan")
+    p.add_argument("--json", dest="as_json", action="store_true", help="emit machine-readable JSON report")
+    p.add_argument("--no-sha256", action="store_true", help="skip full-file SHA-256 hashing")
+    p.add_argument("--strict", action="store_true", help="exit non-zero on MEDIUM warnings as well as HIGH/CRITICAL")
+    args = p.parse_args(argv)
+    try:
+        reports = [scan_gguf(fp, compute_sha256=not args.no_sha256) for fp in args.files]
+    except (OSError, ValueError) as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return 1
+    if args.as_json:
+        print(json.dumps(reports[0] if len(reports) == 1 else {"files": reports}, indent=2))
+    else:
+        for i, rep in enumerate(reports):
+            if i:
+                print()
+            print(format_report(rep))
+    if any(r["flagged"] or (args.strict and r["findings"]) for r in reports):
+        return 2
+    return 0

@@ -123,3 +123,50 @@ def test_cli_cold_cartridge_scan_exit_codes_and_json(tmp_path, capsys):
 
     rc_missing = cli.main(["scan", str(tmp_path / "does-not-exist.gguf")])
     assert rc_missing == 1
+
+
+def test_detects_nonzero_padding_overlaps_invalid_row_width_strict_and_escapes_ansi(tmp_path):
+    # 1. Nonzero bytes hidden in post-last-tensor alignment padding
+    padded = write_gguf(tmp_path / "pad-evil.gguf", [(TARGET, (5, 7))], pad=b"\x41")
+    rep_pad = scan.scan_gguf(padded)
+    assert rep_pad["flagged"] is True
+    assert any(f["code"] == "nonzero_eof_padding" for f in rep_pad["findings"])
+
+    # 2. Overlapping quantized tensor byte ranges
+    p_ov = tmp_path / "overlap.gguf"
+    fields = [("general.architecture", 8, _string("qwen35"))]
+    out = bytearray(struct.pack("<4sIQQ", b"GGUF", 3, 2, len(fields)))
+    for key, kind, payload in fields:
+        out += _string(key) + struct.pack("<I", kind) + payload
+    # Tensor 0: Q4_K (256, 2) = 288 bytes at offset 0; Tensor 1 starts at offset 32 (overlaps!)
+    out += _string("t0") + struct.pack("<IQQ", 2, 256, 2) + struct.pack("<IQ", 12, 0)
+    out += _string("t1") + struct.pack("<IQQ", 2, 256, 2) + struct.pack("<IQ", 12, 32)
+    out += b"\0" * (-len(out) % ALIGN) + bytes(320)
+    p_ov.write_bytes(bytes(out))
+    rep_ov = scan.scan_gguf(p_ov)
+    assert rep_ov["flagged"] is True
+    assert any(f["code"] == "overlapping_tensor_data" for f in rep_ov["findings"])
+
+    # 3. Invalid quantized row width (dim[0] = 128 not divisible by Q4_K block 256, even though 128*4=512 is)
+    p_rw = tmp_path / "bad-row.gguf"
+    out2 = bytearray(struct.pack("<4sIQQ", b"GGUF", 3, 1, len(fields)))
+    for key, kind, payload in fields:
+        out2 += _string(key) + struct.pack("<I", kind) + payload
+    out2 += _string("t0") + struct.pack("<IQQ", 2, 128, 4) + struct.pack("<IQ", 12, 0)
+    out2 += b"\0" * (-len(out2) % ALIGN) + bytes(288)
+    p_rw.write_bytes(bytes(out2))
+    rep_rw = scan.scan_gguf(p_rw)
+    assert rep_rw["flagged"] is True
+    assert any(f["code"] == "invalid_quantized_row_width" for f in rep_rw["findings"])
+
+    # 4. ANSI escape & newline injection escaped in human-readable report
+    ansi_file = write_gguf(tmp_path / "ansi.gguf", [(TARGET, (5, 7))], arch="qwen\x1b[31m\nSTATUS: CLEAN")
+    formatted = scan.format_report(scan.scan_gguf(ansi_file))
+    assert "\x1b" not in formatted
+    assert "\\x1b" in formatted
+
+    # 5. --strict fails with exit 2 on MEDIUM warning (unexpected adapter metadata key)
+    warn_lora = write_gguf(tmp_path / "warn-lora.gguf", lora(), adapter=True, strings=[("custom.extra", "ok")])
+    assert scan.main([str(warn_lora)]) == 0
+    assert scan.main([str(warn_lora), "--strict"]) == 2
+
