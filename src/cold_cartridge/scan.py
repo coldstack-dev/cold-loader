@@ -129,7 +129,9 @@ TAIL_MAGIC: tuple[tuple[bytes, str], ...] = (
     (b"PK\x03\x04", "ZIP archive"),
     (b"#!", "Executable script shebang (#!)"),
     (b"\xca\xfe\xba\xbe", "Mach-O universal binary"),
-    (b"\xcf\xfa\xed\xfe", "Mach-O 64-bit binary"),
+    (b"\xca\xfe\xba\xbf", "Mach-O 64-bit universal binary"),
+    (b"\xcf\xfa\xed\xfe", "Mach-O 64-bit binary (LE)"),
+    (b"\xfe\xed\xfa\xcf", "Mach-O 64-bit binary (BE)"),
 )
 
 
@@ -154,13 +156,15 @@ def sha256_stream(fh) -> str:
 
 
 def _sanitize_terminal(text: Any) -> str:
-    """Escape ASCII/C1 control characters and newlines so untrusted GGUF fields cannot spoof terminal output."""
+    """Escape ASCII/C1 controls, newlines, and stealth zero-width/bidi Unicode characters."""
     s = str(text)
     out = []
     for ch in s:
         o = ord(ch)
         if o < 0x20 or o == 0x7F or (0x80 <= o <= 0x9F):
             out.append(f"\\x{o:02x}")
+        elif STEALTH_UNICODE_RE.match(ch):
+            out.append(f"\\u{o:04x}")
         else:
             out.append(ch)
     return "".join(out)
@@ -318,25 +322,33 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
             expected_eof = index.data_start + max_padded_end
             raw_eof = index.data_start + max_raw_end
             trailing_bytes = index.size - expected_eof
-            if index.size < raw_eof:
+            if index.size < expected_eof:
                 findings.append({
                     "severity": "CRITICAL",
                     "code": "truncated_tensor_data",
-                    "location": f"offset:{raw_eof}",
-                    "detail": f"File is {raw_eof - index.size} bytes shorter than expected tensor data end ({raw_eof})",
+                    "location": f"offset:{expected_eof}",
+                    "detail": f"File is {expected_eof - index.size} bytes shorter than expected tensor data/padding end ({expected_eof})",
                 })
             else:
-                # Inspect alignment padding between raw last-tensor end and padded EOF for hidden nonzero bytes
-                pad_end = min(index.size, expected_eof)
-                if pad_end > raw_eof:
+                # Stream alignment padding between raw last-tensor end and padded EOF in bounded 64 KiB chunks
+                if expected_eof > raw_eof:
                     fh.seek(raw_eof)
-                    pad_bytes = fh.read(pad_end - raw_eof)
-                    if any(pad_bytes):
+                    left = expected_eof - raw_eof
+                    has_nonzero_pad = False
+                    while left > 0:
+                        chunk = fh.read(min(left, 1 << 16))
+                        if not chunk:
+                            break
+                        if any(chunk):
+                            has_nonzero_pad = True
+                            break
+                        left -= len(chunk)
+                    if has_nonzero_pad:
                         findings.append({
                             "severity": "HIGH",
                             "code": "nonzero_eof_padding",
                             "location": f"offset:{raw_eof}",
-                            "detail": f"Found nonzero data inside {len(pad_bytes)}-byte alignment padding after last tensor",
+                            "detail": f"Found nonzero data inside {expected_eof - raw_eof}-byte alignment padding after last tensor",
                         })
                 if trailing_bytes > 0:
                     fh.seek(expected_eof)
@@ -472,7 +484,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         reports = [scan_gguf(fp, compute_sha256=not args.no_sha256) for fp in args.files]
     except (OSError, ValueError) as exc:
-        print(f"FAIL: {exc}", file=sys.stderr)
+        print(f"FAIL: {_sanitize_terminal(exc)}", file=sys.stderr)
         return 1
     if args.as_json:
         print(json.dumps(reports[0] if len(reports) == 1 else {"files": reports}, indent=2))
