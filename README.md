@@ -142,6 +142,15 @@ into a private temporary directory, verify that copy and give llama.cpp the copy
 (into `TMPDIR`, so it needs free space for the base). `--base-in-place` loads the base where it is instead, but only
 from an unambiguous path (no `..` traversal or links) to a read-only file whose directories other users cannot change.
 
+## Verify a signed receipt offline
+
+`cold-cartridge verify-receipt receipt.json` (also `cold-verify-receipt`) checks a `coldvoice-receipt/v1` training or
+audit receipt: its Ed25519 signature, its `attestation` block and, with `--artifacts-dir DIR`, the size and SHA-256
+of every listed file. It never touches the network unless you pass `--check-revocations`. It exits `0` on PASS, `1` on
+FAIL and `2` on a bad `--certified-keys` file.
+
+The full format, signature and exit-code rules are in [`COLD-FORMAT-SPEC.md`](COLD-FORMAT-SPEC.md).
+
 ## Limitations
 
 - The privacy check is pattern-based. It catches common paths, addresses and host names, not every private string.
