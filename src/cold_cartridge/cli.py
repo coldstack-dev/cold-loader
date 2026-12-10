@@ -11,7 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import bundle, scan as gguf_scan, serve
+from . import bundle, receipt, scan as gguf_scan, serve
 
 
 @contextlib.contextmanager
@@ -266,8 +266,37 @@ serve_main = _main(_serve_parser, _serve)
 scan_main = gguf_scan.main
 
 
+def _verify_receipt_parser():
+    p = argparse.ArgumentParser(prog="cold-cartridge verify-receipt",
+                                description="Verify a coldvoice-receipt/v1 signed receipt offline.")
+    p.add_argument("receipt", type=Path)
+    p.add_argument("--artifacts-dir", type=Path, help="also check the listed adapter files under this directory")
+    p.add_argument("--certified-keys", type=Path,
+                   help="JSON list of key_ids trusted for coldstack-certified receipts (default: none)")
+    p.add_argument("--revocation-list", type=Path, help="local JSON list of revoked key_ids")
+    p.add_argument("--check-revocations", action="store_true",
+                   help="after the receipt authenticates, fetch its revocation_url (off by default)")
+    return p
+
+
+def verify_receipt_main(argv=None):
+    a = _verify_receipt_parser().parse_args(argv)
+    certified = None
+    if a.certified_keys is not None:
+        try:
+            certified = receipt.load_certified_key_ids(a.certified_keys)
+        except (OSError, ValueError) as exc:
+            print(f"FAIL: invalid --certified-keys {a.certified_keys}: {exc}", file=sys.stderr)
+            return 2
+    res = receipt.verify_receipt(a.receipt, artifacts_dir=a.artifacts_dir, certified_key_ids=certified,
+                                 revocation_list_path=a.revocation_list,
+                                 check_revocations_online=a.check_revocations)
+    print(json.dumps(res, indent=2))
+    return 0 if res["status"] == "PASS" else 1
+
+
 def main(argv=None):
-    """Unified `cold-cartridge <command>` entry point (`scan`, `keygen`, `pack`, `verify`, `run`, `serve`)."""
+    """Unified `cold-cartridge <command>` entry point."""
     args = list(sys.argv[1:] if argv is None else argv)
     commands = {
         "scan": gguf_scan.main,
@@ -276,9 +305,10 @@ def main(argv=None):
         "verify": verify,
         "run": run,
         "serve": serve_main,
+        "verify-receipt": verify_receipt_main,
     }
     if not args or args[0] in ("-h", "--help"):
-        print("usage: cold-cartridge {scan,keygen,pack,verify,run,serve} [args...]")
+        print(f"usage: cold-cartridge {{{','.join(commands)}}} [args...]")
         return 0
     cmd, rest = args[0], args[1:]
     if cmd not in commands:
