@@ -1,3 +1,7 @@
+> **Archived:** ColdLoader now lives inside **[coldstack-dev/coldstack](https://github.com/coldstack-dev/coldstack)** (`https://coldstack.dev/tools`).
+
+---
+
 # cold-cartridge-kit
 
 Pack, sign, verify and run `.cold` v2 cartridges. A cartridge is a signed LoRA adapter for a pinned base model.
